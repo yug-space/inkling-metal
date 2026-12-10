@@ -41,3 +41,11 @@ The saved adapter stayed FP32. Both servers used an FP16 export. I kept the base
 For the NVFP4 shader I also tested actual weights against a float64 dot product after GGUF dequantization. The cases included multiple tokens, a shared input across routes, and a disabled expert slot. The largest absolute error on the sampled outputs was 0.00451, or at most 1.42 × 10⁻⁸ when scaled by the sum of the absolute products for each dot. [Numerical check](../benchmarks/check_nvfp4.py) · [Recorded errors](../benchmarks/results/nv-check.json)
 
 If I were profiling another quantized model on this Mac, I’d start by asking which backend actually ran each projection. The adapter benchmark sent me looking at microseconds. The block-9 trace showed me where the chat was waiting. [Build and run the experiment](../README.md#run-the-measured-configuration)
+
+## Follow-up on the same Mac
+
+A later six-run test on battery gave me a median of **7.06 tokens/s** with the patched runtime. My fivefold target is **25.2 tokens/s** against the original stock median. Every full-model measurement here used the quantized IQ1_S base and FP16 adapter. I have no full-precision throughput measurement. [Six-run timings](../benchmarks/results/decode-on-battery.json)
+
+I also tried fusing attention-head scaling, norm reduction and clipping in one Metal dispatch. With layer-zero scales from the same GGUF and synthetic activations, the kernel was **1.39× to 2.35×** faster than compiled MLX across the three head shapes. The chat runtime still uses its original clipping code. [Experimental kernel](../kernels/head_clip.metal) · [Benchmark](../benchmarks/bench_head_clip.py) · [Measurements](../benchmarks/results/head-clip.json)
+
+In two consecutive requests for the same 48-token completion, the first stream event arrived after **33.4 seconds** and then **1.7 seconds**. A host-side sample during the repeat caught the server submitting Metal commands and waiting for a command buffer to finish. These samples tell me where the CPU waited. Individual GPU kernel times are still unmeasured. [Streaming timings](../benchmarks/results/stream-timings.json)

@@ -52,4 +52,14 @@ uv pip install 'mlx==0.32.5'
 
 Per-run timings, output tokens, rewrite replies and selected graph traces are in [benchmark results](benchmarks/results/). The MLX scripts compile the computation from the same Metal files used by the server. Full-model MLX throughput was unmeasured in this experiment.
 
+## Fivefold decode target
+
+The target is 25.21 generated tokens/s on the M4 Pro, five times the recorded stock median of 5.04. To claim a speedup, repeat the stock and candidate runs back-to-back on the same power source using the same IQ1_S weights, adapter strength, prompts and output lengths. Compare the median decode rates, completion latency, generated tokens and factual accuracy of the rewrites.
+
+The experimental head-clipping kernel combines per-channel scaling, an L2 reduction and clipping into one dispatch per tensor. On layer-zero GGUF scales with synthetic activations, it took 19.8 µs for query heads, 15.2 µs for keys and 16.5 µs for relative-position heads. Compiled MLX took 41.0, 21.1 and 38.7 µs respectively. This isolated benchmark includes dispatch overhead. The chat runtime still uses its existing clipping graph. [Kernel measurements](benchmarks/results/head-clip.json)
+
+```sh
+.venv/bin/python benchmarks/bench_head_clip.py artifacts/runtime/Inkling-2-Mini-UD-IQ1_S.gguf
+```
+
 The code is released under the [MIT license](LICENSE). The runtime patch targets [llama.cpp b12649](https://github.com/ggml-org/llama.cpp/releases/tag/b12649).
