@@ -1,0 +1,280 @@
+--- a/src/llama-adapter.cpp
++++ b/src/llama-adapter.cpp
+@@ -10,6 +10,26 @@
+ #include <cstring>
+ #include <sstream>
+ #include <stdexcept>
++
++// Detect the fused adapter's two diagonal blocks once during load. Keep the
++// dense tensor intact for ordinary prefill, CPU fallback and other backends.
++static bool humanify_split_gate_up(const ggml_tensor * t, const std::vector<uint8_t> & data) {
++    if (t->type != GGML_TYPE_F16 || t->ne[0] != 96 || t->ne[1] != 2304 ||
++        t->ne[2] != 128 || t->ne[3] != 1 || !strstr(t->name, ".ffn_gate_up_exps.weight.lora_b")) {
++        return false;
++    }
++    // Export writes positive half-precision zero into the unused blocks.
++    const uint8_t zeros[48 * sizeof(ggml_fp16_t)] = {};
++    for (int64_t e = 0; e < t->ne[2]; ++e) {
++        for (int64_t row = 0; row < t->ne[1]; ++row) {
++            const size_t offset = e*t->nb[2] + row*t->nb[1] + (row < t->ne[1]/2 ? sizeof(zeros) : 0);
++            if (memcmp(data.data() + offset, zeros, sizeof(zeros)) != 0) {
++                return false;
++            }
++        }
++    }
++    return true;
++}
+ 
+ // vec
+ 
+@@ -411,6 +431,9 @@
+             read_buf.resize(size);
+             gguf_file.seek(offs, SEEK_SET);
+             gguf_file.read_raw(read_buf.data(), size);
++            if (humanify_split_gate_up(orig, read_buf)) {
++                ggml_set_name(dev, "humanify_verified_gate_up");
++            }
+             ggml_backend_tensor_set(dev, read_buf.data(), 0, size);
+         };
+         for (auto & it : adapter.ab_map) {
+--- a/src/llama-graph.cpp
++++ b/src/llama-graph.cpp
+@@ -1927,11 +1927,13 @@
+         const float rank  = (float) lw->b->ne[0];
+         const float scale = alpha ? lora.second * alpha / rank : lora.second;
+ 
+-        ggml_tensor * ab_cur = ggml_mul_mat_id(
+-                ctx0, lw->b,
+-                ggml_mul_mat_id(ctx0, lw->a, cur, ids),
+-                ids
+-                );
++        // A singleton expert dimension means one shared LoRA factor.
++        ggml_tensor * projected = lw->a->ne[2] == 1 && lw->b->ne[2] > 1
++            ? ggml_mul_mat(ctx0, lw->a, cur)
++            : ggml_mul_mat_id(ctx0, lw->a, cur, ids);
++        ggml_tensor * ab_cur = lw->b->ne[2] == 1 && lw->a->ne[2] > 1
++            ? ggml_mul_mat(ctx0, lw->b, projected)
++            : ggml_mul_mat_id(ctx0, lw->b, projected, ids);
+ 
+         ab_cur = ggml_scale(ctx0, ab_cur, scale);
+         res = ggml_add(ctx0, res, ab_cur);
+--- a/ggml/src/ggml-metal/ggml-metal-ops.cpp
++++ b/ggml/src/ggml-metal/ggml-metal-ops.cpp
+@@ -1701,6 +1701,25 @@
+     if (ctx->use_fusion()) {
+         int n = 1;
+         const ggml_metal_fusion * fusion = ctx->can_fuse(idx, GGML_METAL_FUSION_FULL, &n);
++        if (fusion && ggml_metal_fusion_get_id(fusion) == GGML_METAL_FUSION_HUMANIFY_DEPTH) {
++            const char * name = "kernel_humanify_depth_mix";
++            auto pipeline = ggml_metal_library_get_pipeline(ctx->lib, name);
++            if (!pipeline.pipeline) {
++                pipeline = ggml_metal_library_compile_pipeline(ctx->lib, name, name, nullptr);
++                GGML_LOG_INFO("Metal: enabled fused Humanify depth mixing\n");
++            }
++            ggml_tensor * mix = ctx->node(idx + 1);
++            uint32_t depth = (uint32_t) op->ne[0];
++            float scale = ggml_get_op_params_f32(op, 0);
++            ggml_metal_encoder_set_pipeline(ctx->enc, pipeline);
++            ggml_metal_encoder_set_bytes(ctx->enc, &depth, sizeof(depth), 0);
++            ggml_metal_encoder_set_bytes(ctx->enc, &scale, sizeof(scale), 1);
++            ggml_metal_encoder_set_buffer(ctx->enc, ggml_metal_get_buffer_id(op->src[0]), 2);
++            ggml_metal_encoder_set_buffer(ctx->enc, ggml_metal_get_buffer_id(mix->src[0]), 3);
++            ggml_metal_encoder_set_buffer(ctx->enc, ggml_metal_get_buffer_id(mix), 4);
++            ggml_metal_encoder_dispatch_threadgroups(ctx->enc, 18, 1, 1, 32, 1, 1);
++            return n;
++        }
+         if (fusion && ggml_metal_fusion_get_id(fusion) == GGML_METAL_FUSION_TOPK_MOE) {
+             return ggml_metal_op_topk_moe(ctx, idx);
+         }
+@@ -2982,6 +3001,50 @@
+     const uint32_t r2 = 1;
+     const uint32_t r3 = 1;
+ 
++    // Device capability checks restrict this path to the NVFP4 expert tensor
++    // and layouts supported by the kernel, for both prefill and decoding.
++    if (op->src[0]->type == GGML_TYPE_NVFP4) {
++        const char * name = "kernel_humanify_nvfp4";
++        auto pipeline = ggml_metal_library_get_pipeline(lib, name);
++        if (!pipeline.pipeline) {
++            pipeline = ggml_metal_library_compile_pipeline(lib, name, name, nullptr);
++        }
++        uint64_t strides[] = { nb21 / sizeof(int32_t), nb12 / sizeof(float),
++                               nb11 / sizeof(float), (uint64_t) ne11 };
++        ggml_metal_encoder_set_pipeline(enc, pipeline);
++        ggml_metal_encoder_set_bytes(enc, strides, sizeof(strides), 0);
++        ggml_metal_encoder_set_buffer(enc, bid_src0, 1);
++        ggml_metal_encoder_set_buffer(enc, bid_src1, 2);
++        ggml_metal_encoder_set_buffer(enc, bid_src2, 3);
++        ggml_metal_encoder_set_buffer(enc, bid_dst, 4);
++        ggml_metal_encoder_dispatch_threadgroups(enc, ne01 / 4, ne20, ne21, 128, 1, 1);
++        return 1;
++    }
++
++    // Batch-one decode of the Inkling expert adapter. Prefill and strided inputs
++    // retain the standard GGML implementation.
++    if ((ne00 == 48 || ne00 == 96) && ne01 == 2304 && ne02 == 128 &&
++        ne20 == 8 && ne21 == 1 && (ne11 == 1 || ne11 == 8) &&
++        op->src[0]->type == GGML_TYPE_F16 && op->src[1]->type == GGML_TYPE_F32 &&
++        ggml_is_contiguous(op->src[0]) && ggml_is_contiguous(op->src[1]) &&
++        ggml_is_contiguous(op->src[2]) && ggml_is_contiguous(op)) {
++        const char * name = "kernel_humanify_routed_lora";
++        auto pipeline = ggml_metal_library_get_pipeline(lib, name);
++        if (!pipeline.pipeline) {
++            pipeline = ggml_metal_library_compile_pipeline(lib, name, name, nullptr);
++        }
++        const bool split = ne00 == 96 && strcmp(op->src[0]->name, "humanify_verified_gate_up") == 0;
++        uint32_t shape[] = { (uint32_t) ne00, (uint32_t) ne01, (uint32_t) ne11, (uint32_t) split };
++        ggml_metal_encoder_set_pipeline(enc, pipeline);
++        ggml_metal_encoder_set_bytes(enc, shape, sizeof(shape), 0);
++        ggml_metal_encoder_set_buffer(enc, bid_src0, 1);
++        ggml_metal_encoder_set_buffer(enc, bid_src1, 2);
++        ggml_metal_encoder_set_buffer(enc, bid_src2, 3);
++        ggml_metal_encoder_set_buffer(enc, bid_dst, 4);
++        ggml_metal_encoder_dispatch_threadgroups(enc, ne01 / 16, ne20, 1, 128, 1, 1);
++        return 1;
++    }
++
+     if (ggml_metal_op_mul_mat_id_use_mm(op, props_dev->has_simdgroup_mm)) {
+         // some Metal matrix data types require aligned pointers
+         // ref: https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf (Table 2.5)
+--- a/ggml/src/ggml-metal/ggml-metal-device.m
++++ b/ggml/src/ggml-metal/ggml-metal-device.m
+@@ -1920,6 +1920,13 @@
+                     has_simdgroup_reduction, op, true,
+                     ggml_metal_op_mul_mat_use_mm(op, has_simdgroup_mm));
+         case GGML_OP_MUL_MAT_ID:
++            if (op->src[0]->type == GGML_TYPE_NVFP4) {
++                const struct ggml_tensor * w = op->src[0], * x = op->src[1], * ids = op->src[2];
++                return has_simdgroup_reduction && w->ne[0] == 1152 && w->ne[1] == 2304 &&
++                    w->ne[2] == 128 && ggml_is_contiguous(w) && x->type == GGML_TYPE_F32 &&
++                    x->nb[0] == sizeof(float) && ids->ne[0] == 8 && ids->nb[0] == sizeof(int32_t) &&
++                    ggml_is_contiguous(op);
++            }
+             if (!ggml_metal_supports_mul_mat_src1_prec(op, dev->props.has_tensor)) {
+                 return false;
+             }
+--- a/src/models/models.h
++++ b/src/models/models.h
+@@ -2519,6 +2519,10 @@
+ 
+     struct graph : public llm_graph_context {
+         graph(const llm_graph_params & params);
++        // Per-built-graph references only. The nodes execute again for each token.
++        std::map<std::vector<ggml_tensor *>, ggml_tensor *> depth_banks;
++        std::map<ggml_tensor *, ggml_tensor *> depth_norms;
++        ggml_tensor * depth_norm(ggml_tensor * state);
+         ggml_tensor * mix(const std::vector<ggml_tensor *> & blocks, ggml_tensor * cur, ggml_tensor * query);
+         ggml_tensor * clip(ggml_tensor * cur, ggml_tensor * scale, float threshold);
+         ggml_tensor * convolve(
+--- a/src/models/inkling2.cpp
++++ b/src/models/inkling2.cpp
+@@ -1,5 +1,8 @@
+ #include "models.h"
+ #include "../llama-memory-hybrid-iswa.h"
++
++#include <cstdlib>
++#include <cstring>
+ 
+ void llama_model_inkling2::load_arch_hparams(llama_model_loader & ml) {
+     ml.get_key(LLM_KV_ATTENTION_LAYERNORM_RMS_EPS, hparams.f_norm_rms_eps);
+@@ -175,8 +178,47 @@
+     return ggml_mul(ctx0, cur, ggml_clamp(ctx0, factor, 0.0f, 1.0f));
+ }
+ 
++ggml_tensor * llama_model_inkling2::graph::depth_norm(ggml_tensor * state) {
++    auto & norm = depth_norms[state];
++    if (!norm) {
++        norm = ggml_rms_norm(ctx0, ggml_reshape_3d(ctx0, state, n_embd, 1, n_tokens), 1e-6f);
++    }
++    return norm;
++}
++
+ // attention over the depth: mix the earlier block outputs and cur with learned queries
+ ggml_tensor * llama_model_inkling2::graph::mix(const std::vector<ggml_tensor *> & blocks, ggml_tensor * cur, ggml_tensor * query) {
++    // Each query projection can reuse normalized rows from the same depth bank.
++    // RMS acts along the embedding dimension, independently for each bank row.
++    static const bool use_depth_mix = [] {
++        const char * setting = std::getenv("HUMANIFY_DEPTH_MIX");
++        return !setting || std::strcmp(setting, "0") != 0;
++    }();
++    if (use_depth_mix) {
++        ggml_tensor * current = depth_norm(cur);
++        if (blocks.empty()) {
++            return query->ne[1] == 1 ? current : ggml_repeat_4d(ctx0, current, n_embd, query->ne[1], n_tokens, 1);
++        }
++        auto & bank = depth_banks[blocks];
++        if (!bank) {
++            for (auto * block : blocks) {
++                auto * normalized = depth_norm(block);
++                bank = bank ? ggml_concat(ctx0, normalized, bank, 1) : normalized;
++            }
++        }
++        auto * states = ggml_concat(ctx0, bank, current, 1);
++        auto * queries = ggml_repeat_4d(ctx0, query, n_embd, query->ne[1], n_tokens, 1);
++        auto * logits = ggml_mul_mat(ctx0, states, queries);
++        auto * weights = ggml_soft_max_ext(ctx0, logits, nullptr, 1.0f/sqrtf(n_embd), 0.0f);
++        if (query->ne[1] == 1) {
++            // The existing fused channel-weighted sum reads rows directly.
++            auto * coefficients = n_tokens == 1 ? weights : ggml_reshape_2d(ctx0, weights, states->ne[1], n_tokens);
++            auto * mixed = ggml_dsv4_hc_pre(ctx0, states, coefficients);
++            return ggml_reshape_3d(ctx0, mixed, n_embd, 1, n_tokens);
++        }
++        return ggml_mul_mat(ctx0, ggml_cont(ctx0, ggml_transpose(ctx0, states)), weights);
++    }
++
+     ggml_tensor * states = ggml_reshape_3d(ctx0, cur, n_embd, 1, n_tokens);
+     for (ggml_tensor * block : blocks) {
+         states = ggml_concat(ctx0, ggml_reshape_3d(ctx0, block, n_embd, 1, n_tokens), states, 1);
+--- a/ggml/src/ggml-metal/ggml-metal-fusion.h
++++ b/ggml/src/ggml-metal/ggml-metal-fusion.h
+@@ -43,6 +43,7 @@
+     GGML_METAL_FUSION_MOE_REDUCE,   // MUL + expert VIEWs + ADD chain (MoE output reduction)
+     GGML_METAL_FUSION_SSM_CONV_SILU, // SSM_CONV + UNARY (silu)
+     GGML_METAL_FUSION_MUL_MAT_ADD,  // MUL_MAT + ADD (residual added in the few-row MMA store)
++    GGML_METAL_FUSION_HUMANIFY_DEPTH,
+ } ggml_metal_fusion_id;
+ 
+ struct ggml_metal_fusion; // defined in ggml-metal-fusion.cpp
+--- a/ggml/src/ggml-metal/ggml-metal-fusion.cpp
++++ b/ggml/src/ggml-metal/ggml-metal-fusion.cpp
+@@ -811,6 +811,32 @@
+         (add->data == res->data || !ggml_metal_fusion_overlap(add, res));
+ }
+ 
++// The softmax output has a single consumer but differs in shape from the
++// weighted sum, so check the graph uses explicitly before eliding that buffer.
++static bool ggml_metal_fusion_check_humanify_depth(
++        const ggml_metal_fusion * fusion, const ggml_tensor * const * nodes,
++        const ggml_cgraph * gf, const int * node_idxs, int idx, ggml_metal_fusion_mode mode) {
++    const auto * sm = nodes[0];
++    const auto * mix = nodes[1];
++    const auto * bank = mix->src[0];
++    const auto * scores = sm->src[0];
++    if (sm->src[1] || sm->src[2] || mix->src[1] != sm ||
++        ggml_get_op_params_f32(sm, 1) != 0 || ggml_get_op_params_i32(mix, 1) != 0 ||
++        ggml_get_op_params_f32(mix, 0) != 1 || scores->type != GGML_TYPE_F32 ||
++        bank->type != GGML_TYPE_F32 || mix->type != GGML_TYPE_F32 ||
++        !ggml_is_vector(scores) || scores->ne[0] < 1 || scores->ne[0] > 16 ||
++        bank->ne[0] != 2304 || bank->ne[1] != scores->ne[0] || ggml_nelements(mix) != 2304 ||
++        !ggml_is_contiguous(scores) || !ggml_is_contiguous(bank) || !ggml_is_contiguous(mix)) {
++        return false;
++    }
++    const int output = node_idxs[idx + 1];
++    if (!ggml_can_fuse_subgraph_ext(gf, node_idxs + idx, 2, fusion->ops.data(), &output, 1)) {
++        return false;
++    }
++    return mode == GGML_METAL_FUSION_STRUCTURAL ||
++        (!ggml_metal_fusion_overlap(mix, bank) && !ggml_metal_fusion_overlap(mix, scores));
++}
++
+ // ---- patterns ------------------------------------------------------------
+ 
+ static const std::vector<ggml_op> ops_norm_mul         = { GGML_OP_NORM, GGML_OP_MUL };
+@@ -863,6 +889,7 @@
+ static const std::vector<ggml_op> ops_mul_mat_add = { GGML_OP_MUL_MAT, GGML_OP_ADD };
+ 
+ static const std::vector<ggml_metal_fusion> ggml_metal_fusions = {
++    { GGML_METAL_FUSION_HUMANIFY_DEPTH, { GGML_OP_SOFT_MAX, GGML_OP_DSV4_HC_PRE }, {}, true, ggml_metal_fusion_check_humanify_depth },
+     { GGML_METAL_FUSION_NORM_MUL,     ops_norm_mul,         {}, false, ggml_metal_fusion_check_norm },
+     { GGML_METAL_FUSION_NORM_MUL_ADD, ops_norm_mul_add,     {}, false, ggml_metal_fusion_check_norm },
+     { GGML_METAL_FUSION_NORM_SCALE,   ops_norm_scale,       {}, false, ggml_metal_fusion_check_norm },

@@ -1,0 +1,114 @@
+{
+  "median_seconds": 3.712937312999202,
+  "median_tps": 11.619418590701926,
+  "runs": [
+    {
+      "case": "text",
+      "seconds": 3.3919080829982704,
+      "reply": "Please send me the revised slides by Friday at 4 pm. I really appreciate your help with this.",
+      "finish": "stop",
+      "facts_present": true,
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 55,
+        "prompt_ms": 1457.495,
+        "prompt_per_token_ms": 26.49990909090909,
+        "prompt_per_second": 37.73597851107551,
+        "predicted_n": 25,
+        "predicted_ms": 1932.405,
+        "predicted_per_token_ms": 80.516875,
+        "predicted_per_second": 12.419756728015091
+      }
+    },
+    {
+      "case": "social",
+      "seconds": 4.301067874999717,
+      "reply": "Join us for the library book exchange on Wednesday at 10 am at the west entrance. Bring one book if you can.",
+      "finish": "stop",
+      "facts_present": true,
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 67,
+        "prompt_ms": 1812.041,
+        "prompt_per_token_ms": 27.04538805970149,
+        "prompt_per_second": 36.974880811195774,
+        "predicted_n": 30,
+        "predicted_ms": 2479.526,
+        "predicted_per_token_ms": 85.50089655172414,
+        "predicted_per_second": 11.695783790934236
+      }
+    },
+    {
+      "case": "email",
+      "seconds": 3.547019083998748,
+      "reply": "The design review has been moved from Monday to Thursday. The room is still B12.",
+      "finish": "stop",
+      "facts_present": true,
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 62,
+        "prompt_ms": 1585.661,
+        "prompt_per_token_ms": 25.57517741935484,
+        "prompt_per_second": 39.10041301387876,
+        "predicted_n": 22,
+        "predicted_ms": 1945.19,
+        "predicted_per_token_ms": 92.62809523809524,
+        "predicted_per_second": 10.795860558608672
+      }
+    },
+    {
+      "case": "email",
+      "seconds": 3.2696266659986577,
+      "reply": "The design review has been moved from Monday to Thursday. The room is still B12.",
+      "finish": "stop",
+      "facts_present": true,
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 62,
+        "prompt_ms": 1446.935,
+        "prompt_per_token_ms": 23.33766129032258,
+        "prompt_per_second": 42.84919502258222,
+        "predicted_n": 22,
+        "predicted_ms": 1819.276,
+        "predicted_per_token_ms": 86.63219047619047,
+        "predicted_per_second": 11.543053390469614
+      }
+    },
+    {
+      "case": "social",
+      "seconds": 4.225920500000939,
+      "reply": "Join us for the library book exchange on Wednesday at 10 am at the west entrance. Bring one book if you can.",
+      "finish": "stop",
+      "facts_present": true,
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 67,
+        "prompt_ms": 1922.081,
+        "prompt_per_token_ms": 28.687776119402983,
+        "prompt_per_second": 34.85805228811897,
+        "predicted_n": 30,
+        "predicted_ms": 2277.597,
+        "predicted_per_token_ms": 78.5378275862069,
+        "predicted_per_second": 12.73271786009553
+      }
+    },
+    {
+      "case": "text",
+      "seconds": 3.8788555419996555,
+      "reply": "Please send me the revised slides by Friday at 4 pm. I really appreciate your help with this.",
+      "finish": "stop",
+      "facts_present": true,
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 55,
+        "prompt_ms": 1475.127,
+        "prompt_per_token_ms": 26.820490909090907,
+        "prompt_per_second": 37.2849252979574,
+        "predicted_n": 25,
+        "predicted_ms": 2391.825,
+        "predicted_per_token_ms": 99.659375,
+        "predicted_per_second": 10.034178921952902
+      }
+    }
+  ]
+}

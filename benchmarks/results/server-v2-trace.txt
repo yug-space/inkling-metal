@@ -1,0 +1,7 @@
+0.18.030.268 I load_tensors:   CPU_Mapped model buffer size =   234.65 MiB
+0.18.030.269 I load_tensors:   CPU_Mapped model buffer size =   182.25 MiB
+0.18.030.274 I load_tensors:  MTL0_Mapped model buffer size =   234.67 MiB
+0.18.030.275 I load_tensors:  MTL0_Mapped model buffer size =  2379.50 MiB
+0.18.030.275 I load_tensors:  MTL0_Mapped model buffer size =  4362.10 MiB
+0.20.135.352 I sched_reserve: graph: nodes = 12178, splits = 8, input objects = 4, input tensors = 12
+0.20.184.229 I sched_reserve: graph: nodes = 13718, splits = 8, input objects = 4, input tensors = 12
