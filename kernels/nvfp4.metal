@@ -23,7 +23,7 @@ kernel void kernel_humanify_nvfp4(
         const uint column = group * 16 + lane % 8;
         const uint x_start = token * token_stride + (route % input_routes) * route_stride;
         const uint row_start = (expert * 2304 + row) * (18 * 36);
-        const float levels[8] = {0, 1, 2, 3, 4, 6, 8, 12};
+        const uint levels = 0xc8643210u;
         for (uint block = 0; block < 18; ++block) {
             const uint base = row_start + block * 36;
             const uint code = weights[base + group];
@@ -32,8 +32,8 @@ kernel void kernel_humanify_nvfp4(
             const float scale = code == 127 ? 0.0f : exponent == 0 ? mantissa / 1024.0f :
                 as_type<float>((exponent + 116u) << 23) * (8 + mantissa);
             const uint packed = weights[base + 4 + lane];
-            const float lo = levels[packed & 7] * ((packed & 8) ? -1.0f : 1.0f);
-            const float hi = levels[(packed >> 4) & 7] * ((packed & 128) ? -1.0f : 1.0f);
+            const float lo = float((levels >> ((packed & 7) * 4)) & 15) * ((packed & 8) ? -1.0f : 1.0f);
+            const float hi = float((levels >> (((packed >> 4) & 7) * 4)) & 15) * ((packed & 128) ? -1.0f : 1.0f);
             const uint k = x_start + block * 64 + column;
             sum += scale * (lo * x[k] + hi * x[k + 8]);
         }
