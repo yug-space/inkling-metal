@@ -62,4 +62,6 @@ The experimental head-clipping kernel combines per-channel scaling, an L2 reduct
 .venv/bin/python benchmarks/bench_head_clip.py artifacts/runtime/Inkling-2-Mini-UD-IQ1_S.gguf
 ```
 
+The experimental DFlash 2 build can pair verification tokens that select the same expert and reuse its packed NVFP4 weights. The [experiment notes](docs/nvfp4-verification.md) cover the Apple Silicon build, isolated projection measurements, and side-by-side rewrite comparison.
+
 The code is released under the [MIT license](LICENSE). The runtime patch targets [llama.cpp b12649](https://github.com/ggml-org/llama.cpp/releases/tag/b12649).

@@ -49,3 +49,7 @@ A later six-run test on battery gave me a median of **7.06 tokens/s** with the p
 I also tried fusing attention-head scaling, norm reduction and clipping in one Metal dispatch. With layer-zero scales from the same GGUF and synthetic activations, the kernel was **1.39× to 2.35×** faster than compiled MLX across the three head shapes. The chat runtime still uses its original clipping code. [Experimental kernel](../kernels/head_clip.metal) · [Benchmark](../benchmarks/bench_head_clip.py) · [Measurements](../benchmarks/results/head-clip.json)
 
 In two consecutive requests for the same 48-token completion, the first stream event arrived after **33.4 seconds** and then **1.7 seconds**. A host-side sample during the repeat caught the server submitting Metal commands and waiting for a command buffer to finish. These samples tell me where the CPU waited. Individual GPU kernel times are still unmeasured. [Streaming timings](../benchmarks/results/stream-timings.json)
+
+## Trying speculative decoding
+
+After reading mlx-dspark's implementation, I ran the Inco AI DFlash 2 drafter against the same Humanify adapter and added a Metal path that shares packed expert weights across verification tokens. Pairing cut the median rewrite from 5.06 to 4.87 seconds with DFlash 2 enabled. The ordinary decoder finished at 4.82 seconds, so this short workload still favors the default path. All six replies matched across all three configurations. [Code, setup, and raw timings](nvfp4-verification.md)

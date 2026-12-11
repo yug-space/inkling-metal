@@ -30,6 +30,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--url", default="http://127.0.0.1:8787")
+    parser.add_argument("--max-tokens", type=int, default=256)
     args = parser.parse_args()
     rows = []
     for name, prompt, facts in [CASES[0], *CASES, *reversed(CASES)]:
@@ -44,7 +45,7 @@ def main():
             ],
             "temperature": 0,
             "seed": 42,
-            "max_tokens": 256,
+            "max_tokens": args.max_tokens,
             "cache_prompt": False,
         }
         request = Request(

@@ -1,0 +1,122 @@
+{
+  "tensor": "blk.9.ffn_down_exps.weight",
+  "mlx": "0.32.5",
+  "cases": [
+    {
+      "tokens": 2,
+      "shared_routes": 0,
+      "median_us": {
+        "separate": 815.2725833333334,
+        "paired": 889.34375
+      },
+      "speedup": 0.9167125572460968
+    },
+    {
+      "tokens": 2,
+      "shared_routes": 4,
+      "median_us": {
+        "separate": 713.1719166666667,
+        "paired": 800.9427083333333
+      },
+      "speedup": 0.8904156430248211
+    },
+    {
+      "tokens": 2,
+      "shared_routes": 8,
+      "median_us": {
+        "separate": 714.2552083333334,
+        "paired": 569.6753333333334
+      },
+      "speedup": 1.2537934618899889
+    },
+    {
+      "tokens": 4,
+      "shared_routes": 0,
+      "median_us": {
+        "separate": 3166.8212083333333,
+        "paired": 3755.5572500000007
+      },
+      "speedup": 0.8432360359659895
+    },
+    {
+      "tokens": 4,
+      "shared_routes": 4,
+      "median_us": {
+        "separate": 5876.592000000001,
+        "paired": 10394.850708333335
+      },
+      "speedup": 0.5653368350243703
+    },
+    {
+      "tokens": 4,
+      "shared_routes": 8,
+      "median_us": {
+        "separate": 3108.4010416666665,
+        "paired": 2288.6336666666666
+      },
+      "speedup": 1.3581907349086448
+    },
+    {
+      "tokens": 6,
+      "shared_routes": 0,
+      "median_us": {
+        "separate": 1784.3177500000002,
+        "paired": 2633.02775
+      },
+      "speedup": 0.6776676584589737
+    },
+    {
+      "tokens": 6,
+      "shared_routes": 4,
+      "median_us": {
+        "separate": 1626.7569166666667,
+        "paired": 1789.25
+      },
+      "speedup": 0.9091836896278702
+    },
+    {
+      "tokens": 6,
+      "shared_routes": 8,
+      "median_us": {
+        "separate": 4229.871541666666,
+        "paired": 2660.4669583333334
+      },
+      "speedup": 1.5898981674692538
+    },
+    {
+      "tokens": 8,
+      "shared_routes": 0,
+      "median_us": {
+        "separate": 4815.477458333333,
+        "paired": 4834.395875
+      },
+      "speedup": 0.9960867051114908
+    },
+    {
+      "tokens": 8,
+      "shared_routes": 4,
+      "median_us": {
+        "separate": 6898.869791666666,
+        "paired": 6226.534708333334
+      },
+      "speedup": 1.1079790147854645
+    },
+    {
+      "tokens": 8,
+      "shared_routes": 8,
+      "median_us": {
+        "separate": 6111.578125,
+        "paired": 4449.085041666667
+      },
+      "speedup": 1.3736707812423716
+    }
+  ],
+  "environment": {
+    "hardware": "Apple M4 Pro, 24 GB",
+    "power": "battery",
+    "activations": "synthetic FP32 with controlled route overlap",
+    "includes_route_mapping": true,
+    "shared_workstation": true
+  },
+  "validation": "All paired projections matched the existing Metal projection element for element."
+}

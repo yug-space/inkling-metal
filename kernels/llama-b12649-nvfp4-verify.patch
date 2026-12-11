@@ -1,0 +1,50 @@
+--- a/ggml/src/ggml-metal/ggml-metal-ops.cpp
++++ b/ggml/src/ggml-metal/ggml-metal-ops.cpp
+@@ -3004,19 +3004,44 @@
+     // Device capability checks restrict this path to the NVFP4 expert tensor
+     // and layouts supported by the kernel, for both prefill and decoding.
+     if (op->src[0]->type == GGML_TYPE_NVFP4) {
+-        const char * name = "kernel_humanify_nvfp4";
++        static const bool verify_enabled = [] {
++            const char * setting = std::getenv("HUMANIFY_NVFP4_VERIFY");
++            return setting && strcmp(setting, "1") == 0;
++        }();
++        const bool paired = verify_enabled && ne21 >= 2 && ne21 <= 8;
++        uint64_t strides[] = { nb21 / sizeof(int32_t), nb12 / sizeof(float),
++                               nb11 / sizeof(float), (uint64_t) ne11, (uint64_t) ne21 };
++
++        ggml_metal_buffer_id bid_partners = bid_dst;
++        if (paired) {
++            // Metal's MUL_MAT_ID allocation already reserves extra space for an expert map.
++            bid_partners.offs += ggml_nbytes(op);
++            const char * name = "kernel_humanify_nvfp4_routes";
++            auto mapping = ggml_metal_library_get_pipeline(lib, name);
++            if (!mapping.pipeline) {
++                mapping = ggml_metal_library_compile_pipeline(lib, name, name, nullptr);
++            }
++            ggml_metal_encoder_set_pipeline(enc, mapping);
++            ggml_metal_encoder_set_bytes(enc, strides, sizeof(strides), 0);
++            ggml_metal_encoder_set_buffer(enc, bid_src2, 1);
++            ggml_metal_encoder_set_buffer(enc, bid_partners, 2);
++            ggml_metal_encoder_dispatch_threadgroups(enc, (ne20 * ne21 + 31) / 32, 1, 1, 32, 1, 1);
++            ggml_metal_op_concurrency_reset(ctx);
++        }
++        const char * name = paired ? "kernel_humanify_nvfp4_verify" : "kernel_humanify_nvfp4";
+         auto pipeline = ggml_metal_library_get_pipeline(lib, name);
+         if (!pipeline.pipeline) {
+             pipeline = ggml_metal_library_compile_pipeline(lib, name, name, nullptr);
+         }
+-        uint64_t strides[] = { nb21 / sizeof(int32_t), nb12 / sizeof(float),
+-                               nb11 / sizeof(float), (uint64_t) ne11 };
+         ggml_metal_encoder_set_pipeline(enc, pipeline);
+         ggml_metal_encoder_set_bytes(enc, strides, sizeof(strides), 0);
+         ggml_metal_encoder_set_buffer(enc, bid_src0, 1);
+         ggml_metal_encoder_set_buffer(enc, bid_src1, 2);
+         ggml_metal_encoder_set_buffer(enc, bid_src2, 3);
+         ggml_metal_encoder_set_buffer(enc, bid_dst, 4);
++        if (paired) {
++            ggml_metal_encoder_set_buffer(enc, bid_partners, 5);
++        }
+         ggml_metal_encoder_dispatch_threadgroups(enc, ne01 / 4, ne20, ne21, 128, 1, 1);
+         return 1;
+     }
