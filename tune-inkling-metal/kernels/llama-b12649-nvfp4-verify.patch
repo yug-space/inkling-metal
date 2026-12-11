@@ -1,8 +1,8 @@
 --- a/ggml/src/ggml-metal/ggml-metal-ops.cpp
 +++ b/ggml/src/ggml-metal/ggml-metal-ops.cpp
-@@ -3004,19 +3004,44 @@
-     // Device capability checks restrict this path to the NVFP4 expert tensor
-     // and layouts supported by the kernel, for both prefill and decoding.
+@@ -3002,20 +3002,54 @@
+     const uint32_t r3 = 1;
+ 
      if (op->src[0]->type == GGML_TYPE_NVFP4) {
 -        const char * name = "kernel_humanify_nvfp4";
 +        static const bool verify_enabled = [] {
@@ -42,9 +42,20 @@
          ggml_metal_encoder_set_buffer(enc, bid_src1, 2);
          ggml_metal_encoder_set_buffer(enc, bid_src2, 3);
          ggml_metal_encoder_set_buffer(enc, bid_dst, 4);
+-        ggml_metal_encoder_dispatch_threadgroups(enc, ne01 / 4, ne20, ne21, 128, 1, 1);
 +        if (paired) {
 +            ggml_metal_encoder_set_buffer(enc, bid_partners, 5);
 +        }
-         ggml_metal_encoder_dispatch_threadgroups(enc, ne01 / 4, ne20, ne21, 128, 1, 1);
++        static const unsigned int requested_threads = [] {
++            const char * setting = std::getenv("HUMANIFY_NVFP4_THREADS");
++            if (setting && strcmp(setting, "32")  == 0) return 32u;
++            if (setting && strcmp(setting, "64")  == 0) return 64u;
++            if (setting && strcmp(setting, "256") == 0) return 256u;
++            return 128u;
++        }();
++        const unsigned int threads = requested_threads <= ggml_metal_pipeline_max_theads_per_threadgroup(pipeline)
++            ? requested_threads : 128u;
++        ggml_metal_encoder_dispatch_threadgroups(enc, ne01 / (threads / 32), ne20, ne21, threads, 1, 1);
          return 1;
      }
+ 

@@ -1,8 +1,6 @@
 #include <metal_stdlib>
 using namespace metal;
 
-// For each route, find its next occurrence of the same expert and pair even
-// occurrences with odd occurrences. Only the first route in each pair computes.
 kernel void kernel_humanify_nvfp4_routes(
         constant ulong * strides [[buffer(0)]],
         device const int * ids [[buffer(1)]],

@@ -1,8 +1,6 @@
 #include <metal_stdlib>
 using namespace metal;
 
-// Pair two routes to the same expert so they can share the packed weight read.
-// Each SIMD group computes one output row. Only the first route of a pair runs it.
 kernel void kernel_humanify_nvfp4_verify(
         constant ulong * strides [[buffer(0)]],
         device const uchar * weights [[buffer(1)]],

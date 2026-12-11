@@ -7,8 +7,6 @@ kernel void kernel_humanify_depth_mix(
         device float * out [[buffer(4)]], uint3 thread_position_in_grid [[thread_position_in_grid]],
         ushort thread_index_in_simdgroup [[thread_index_in_simdgroup]]) {
     // BEGIN MLX BODY
-    // The first lanes of each SIMD group normalize the depth logits. All lanes
-    // reuse those probabilities while producing four adjacent embedding channels.
     const uint lane = thread_index_in_simdgroup;
     const float score = lane < depth ? logits[lane] * scale : -INFINITY;
     const float peak = simd_max(score);

@@ -12,8 +12,6 @@ kernel void kernel_humanify_routed_lora(
     const uint rank = shape[0], rows = shape[1], input_routes = shape[2];
     const bool split = shape[3] != 0;
     // BEGIN MLX BODY
-    // Eight SIMD lanes cooperate on each row, using float32 accumulators.
-    // Each SIMD group handles four output rows for the same selected expert.
     const uint lane = thread_index_in_simdgroup & 7;
     const uint row = thread_position_in_grid.x / 8;
     const uint route = thread_position_in_grid.y;

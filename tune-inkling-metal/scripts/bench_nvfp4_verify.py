@@ -22,7 +22,7 @@ def evaluate(weights, rng, tokens, shared, routes=8, disable=False):
     return weights, x, mx.array(ids.astype(np.int32))
 
 
-def measure(kernels, mapping, weights, rng, tokens, shared):
+def measure(kernels, mapping, weights, rng, tokens, shared, threads):
     probes = [evaluate(weights, rng, tokens, shared) for _ in range(12)]
 
     def run(name, sample):
@@ -48,7 +48,7 @@ def measure(kernels, mapping, weights, rng, tokens, shared):
             inputs=inputs,
             template=constants,
             grid=(2304 * 32, 8, tokens),
-            threadgroup=(128, 1, 1),
+            threadgroup=(threads, 1, 1),
             output_shapes=[(tokens, 8, 2304)],
             output_dtypes=[mx.float32],
         )[0]
@@ -73,6 +73,7 @@ def measure(kernels, mapping, weights, rng, tokens, shared):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path)
+    parser.add_argument("--threads", type=int, choices=(32, 64, 128, 256), default=128)
     args = parser.parse_args()
     reader = gguf.GGUFReader(args.model)
     (tensor,) = [t for t in reader.tensors if t.tensor_type.name == "NVFP4"]
@@ -91,8 +92,10 @@ def main():
     )
     rng = np.random.default_rng(2437)
     scenarios = [(tokens, shared) for tokens in [2, 4, 6, 8] for shared in [0, 4, 8]]
-    rows = [measure(kernels, mapping, weights, rng, *scenario) for scenario in scenarios]
-    print(json.dumps({"tensor": tensor.name, "mlx": mx.__version__, "cases": rows}, indent=2))
+    rows = [measure(kernels, mapping, weights, rng, *scenario, args.threads) for scenario in scenarios]
+    print(json.dumps({
+        "tensor": tensor.name, "mlx": mx.__version__, "threads": args.threads, "cases": rows,
+    }, indent=2))
 
 
 if __name__ == "__main__":

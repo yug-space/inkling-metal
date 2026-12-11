@@ -12,8 +12,6 @@ kernel void kernel_humanify_nvfp4(
     const ulong id_stride = strides[0], token_stride = strides[1];
     const ulong route_stride = strides[2], input_routes = strides[3];
     // BEGIN MLX BODY
-    // One SIMD group computes a down-projection row for one routed expert and token.
-    // Each lane reads a byte containing two E2M1 values and their shared UE4M3 scale.
     const uint row = thread_position_in_grid.x / 32;
     const uint route = thread_position_in_grid.y;
     const uint token = thread_position_in_grid.z;

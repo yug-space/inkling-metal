@@ -86,12 +86,10 @@
          if (fusion && ggml_metal_fusion_get_id(fusion) == GGML_METAL_FUSION_TOPK_MOE) {
              return ggml_metal_op_topk_moe(ctx, idx);
          }
-@@ -2982,6 +3001,50 @@
+@@ -2982,6 +3001,48 @@
      const uint32_t r2 = 1;
      const uint32_t r3 = 1;
  
-+    // Device capability checks restrict this path to the NVFP4 expert tensor
-+    // and layouts supported by the kernel, for both prefill and decoding.
 +    if (op->src[0]->type == GGML_TYPE_NVFP4) {
 +        const char * name = "kernel_humanify_nvfp4";
 +        auto pipeline = ggml_metal_library_get_pipeline(lib, name);
@@ -177,7 +175,7 @@
  
  void llama_model_inkling2::load_arch_hparams(llama_model_loader & ml) {
      ml.get_key(LLM_KV_ATTENTION_LAYERNORM_RMS_EPS, hparams.f_norm_rms_eps);
-@@ -175,8 +178,47 @@
+@@ -175,8 +178,46 @@
      return ggml_mul(ctx0, cur, ggml_clamp(ctx0, factor, 0.0f, 1.0f));
  }
  
@@ -214,7 +212,6 @@
 +        auto * logits = ggml_mul_mat(ctx0, states, queries);
 +        auto * weights = ggml_soft_max_ext(ctx0, logits, nullptr, 1.0f/sqrtf(n_embd), 0.0f);
 +        if (query->ne[1] == 1) {
-+            // The existing fused channel-weighted sum reads rows directly.
 +            auto * coefficients = n_tokens == 1 ? weights : ggml_reshape_2d(ctx0, weights, states->ne[1], n_tokens);
 +            auto * mixed = ggml_dsv4_hc_pre(ctx0, states, coefficients);
 +            return ggml_reshape_3d(ctx0, mixed, n_embd, 1, n_tokens);

@@ -13,11 +13,11 @@ from shader_source import shader_body
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path)
+    parser.add_argument("--threads", type=int, choices=(32, 64, 128, 256), default=128)
     args = parser.parse_args()
     reader = gguf.GGUFReader(args.model)
     (tensor,) = [t for t in reader.tensors if t.tensor_type.name == "NVFP4"]
     assert tuple(tensor.shape) == (1152, 2304, 128)
-    # Keep actual rows from three distant experts. Include a disabled route.
     banks = np.ascontiguousarray(tensor.data[[0, 63, 127]])
     weights = mx.array(banks)
     kernel = mx.fast.metal_kernel(
@@ -44,7 +44,7 @@ def main():
                 ("input_routes", routes),
             ],
             grid=(2304 * 32, 8, tokens),
-            threadgroup=(128, 1, 1),
+            threadgroup=(args.threads, 1, 1),
             output_shapes=[(tokens, 8, 2304)],
             output_dtypes=[mx.float32],
         )
@@ -65,6 +65,7 @@ def main():
         json.dumps(
             {
                 "tensor": tensor.name,
+                "threads": args.threads,
                 "max_abs_error": max_error,
                 "max_scaled_error": max_scaled_error,
             }
