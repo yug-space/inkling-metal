@@ -12,7 +12,7 @@ Use the existing GGUF and adapter selected by the user. Record their formats, ch
 Call the bundled builder from the user's workspace. The default output is `artifacts/runtime` in that workspace. Set `HUMANIFY_RUNTIME_DIR` to use another directory. The experimental build contains the threadgroup selector and the optional DFlash 2 backport. It can also run ordinary decoding.
 
 ```sh
-HUMANIFY_EXPERIMENTAL_DFLASH2=1 /path/to/tune-inkling-metal/scripts/build.sh
+HUMANIFY_EXPERIMENTAL_DFLASH2=1 /path/to/inkling-metal/scripts/build.sh
 ```
 
 For isolated tests, use a Python environment with NumPy, MLX, and the pinned llama.cpp tree's `gguf-py`. Use the actual checkpoint as `$model` and the skill directory as `$skill`.
